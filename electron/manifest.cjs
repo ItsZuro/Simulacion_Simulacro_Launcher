@@ -2,10 +2,10 @@ const RELEASE_HOST = 'github.com'
 const PATH_PREFIX = '/ItsZuro/Simulacion_Simulacro_Launcher/releases/download/'
 function validateRelease(value) {
   if (value === null) return null
-  if (!value || typeof value !== 'object' || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(value.version) || !/^[a-f0-9]{64}$/i.test(value.sha256) || !Number.isSafeInteger(value.bytes) || value.bytes < 1 || value.bytes > 20 * 1024 ** 3 || !/^[a-zA-Z0-9 _.-]+\.exe$/i.test(value.executable) || value.executable.includes('..')) throw new Error('Manifiesto de versión inválido')
+  if (!value || typeof value !== 'object' || value.authProtocol !== 1 || !/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(value.version) || !/^[a-f0-9]{64}$/i.test(value.sha256) || !Number.isSafeInteger(value.bytes) || value.bytes < 1 || value.bytes > 20 * 1024 ** 3 || !/^[a-zA-Z0-9 _.-]+\.exe$/i.test(value.executable) || value.executable.includes('..')) throw new Error('Manifiesto de versión inválido')
   const url = new URL(value.url)
   if (url.protocol !== 'https:' || url.hostname !== RELEASE_HOST || url.port || url.username || url.password || url.search || url.hash || !url.pathname.startsWith(PATH_PREFIX) || !url.pathname.endsWith('.zip')) throw new Error('Origen de descarga no autorizado')
-  return {version:value.version,sha256:value.sha256.toLowerCase(),bytes:value.bytes,executable:value.executable,url:url.href}
+  return {authProtocol:1,version:value.version,sha256:value.sha256.toLowerCase(),bytes:value.bytes,executable:value.executable,url:url.href}
 }
 function validateManifest(value) {
   if (!value || value.schema !== 1) throw new Error('Formato de manifiesto no compatible')
