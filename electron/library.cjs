@@ -87,27 +87,28 @@ async function extract(zip,target,signal,report){
   }finally{archive.close()}
 }
 function createLibrary(root,report,devMode=false){
-  let catalog={pc:null,vr:null},active=null,child=null,local=null
+  let catalog={pc:null,vr:null},active=null,child=null,local=null,launching=null
   async function installed(mode){
     const dir=path.join(root,validMode(mode))
-    try{const data=await readJson(path.join(dir,'cebe-install.json'));if(!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(data.version))return null;await checkUnity(dir,data.executable);return {version:data.version,executable:data.executable}}catch{return null}
+    try{const data=await readJson(path.join(dir,'cebe-install.json'));if(data.authProtocol!==1||!/^\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(data.version))return null;await checkUnity(dir,data.executable);return {version:data.version,executable:data.executable}}catch{return null}
   }
   async function state(){
     return {items:await Promise.all(modes.map(async mode=>{
       const current=await installed(mode),release=catalog[mode]
       return {mode,installed:current?.version??null,available:release?.version??null,bytes:release?.bytes??null,update:!!(current&&release&&versionCompare(release.version,current.version)>0)}
-    })),busy:active?.mode??null,running:child?.mode??null,devLocal:devMode?local?.exe??null:null,devMode}
+    })),busy:active?.mode??launching??null,running:child?.mode??null,devLocal:devMode?local?.exe??null:null,devMode}
   }
   async function refresh(){
     const response=await fetch(CATALOG,{redirect:'error',signal:AbortSignal.timeout(15000),cache:'no-store'})
-    if(!response.ok)throw new Error('Catálogo aún no publicado (HTTP '+response.status+')')
+    if(response.status===404){catalog={pc:null,vr:null};return state()}
+    if(!response.ok)throw new Error('No se pudo consultar el catálogo (HTTP '+response.status+')')
     const reader=response.body.getReader();let length=0;const chunks=[]
     try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.byteLength;if(length>65536)throw new Error('Catálogo demasiado grande');chunks.push(Buffer.from(value))}}finally{await reader.cancel().catch(()=>{})}
     catalog=validateManifest(JSON.parse(Buffer.concat(chunks).toString('utf8')))
     return state()
   }
   async function install(mode){
-    validMode(mode);if(active||child)throw new Error('Finaliza la operación actual')
+    validMode(mode);if(active||child||launching)throw new Error('Finaliza la operación actual')
     const release=catalog[mode];if(!release)throw new Error('Versión no publicada')
     const controller=new AbortController();active={mode,controller}
     const staging=path.join(root,'.stage-'+randomUUID()),target=path.join(root,mode),backup=path.join(root,'.backup-'+mode)
@@ -125,7 +126,7 @@ function createLibrary(root,report,devMode=false){
       progress({phase:'extract',done:0,total:1})
       await extract(zip,unpacked,controller.signal,progress)
       await checkUnity(unpacked,release.executable)
-      await fs.writeFile(path.join(unpacked,'cebe-install.json'),JSON.stringify({version:release.version,executable:release.executable}),{flag:'wx'})
+      await fs.writeFile(path.join(unpacked,'cebe-install.json'),JSON.stringify({authProtocol:1,version:release.version,executable:release.executable}),{flag:'wx'})
       controller.signal.throwIfAborted()
       if(await exists(target))await fs.rename(target,backup)
       try{await fs.rename(unpacked,target)}catch(err){if(await exists(backup))await fs.rename(backup,target);throw err}
@@ -136,25 +137,27 @@ function createLibrary(root,report,devMode=false){
     }
     return state()
   }
-  async function play(mode){
-    validMode(mode);if(active||child)throw new Error('Ya hay una operación o juego en ejecución')
+  async function play(mode,getEnvironment){
+    validMode(mode);if(active||child||launching)throw new Error('Ya hay una operación o juego en ejecución')
+    launching=mode
+    try{
     let executable
     if(devMode&&mode==='pc'&&local&&!await installed(mode))executable=await checkUnity(path.dirname(local.exe),path.basename(local.exe))
     else{const data=await installed(mode);if(!data)throw new Error('Instala primero el simulador');executable=await checkUnity(path.join(root,mode),data.executable)}
-    // Account handoff is not implemented. Only allow development builds until integration is tested.
-    if(!devMode)throw new Error('El inicio del simulador está pendiente de la integración segura con Unity')
-    const proc=spawn(executable,[],{cwd:path.dirname(executable),shell:false,stdio:'ignore',windowsHide:false})
+    const env=await getEnvironment()
+    const proc=spawn(executable,[],{cwd:path.dirname(executable),env,shell:false,stdio:'ignore',windowsHide:false})
     child={mode,proc}
     proc.once('error',()=>{child=null;report({mode,phase:'idle',done:0,total:0})})
     proc.once('exit',()=>{child=null;report({mode,phase:'idle',done:0,total:0})})
     await new Promise((resolve,reject)=>{proc.once('spawn',resolve);proc.once('error',reject)})
+    }finally{launching=null}
     return state()
   }
   async function remove(mode){
-    validMode(mode);if(active||child)throw new Error('Finaliza la operación actual')
+    validMode(mode);if(active||child||launching)throw new Error('Finaliza la operación actual')
     await fs.rm(path.join(root,mode),{recursive:true,force:true});await fs.rm(path.join(root,'.backup-'+mode),{recursive:true,force:true})
     return state()
   }
-  return {state,refresh,install,play,remove,cancel(){active?.controller.abort()},async local(exe){if(!devMode)throw new Error('Solo para desarrollo');await checkUnity(path.dirname(exe),path.basename(exe));local={exe};return state()},get busy(){return !!active||!!child}}
+  return {state,refresh,install,play,remove,cancel(){active?.controller.abort()},async local(exe){if(!devMode)throw new Error('Solo para desarrollo');if(active||child||launching)throw new Error('Finaliza la operación actual');await checkUnity(path.dirname(exe),path.basename(exe));local={exe};return state()},get busy(){return !!active||!!child||!!launching}}
 }
 module.exports={createLibrary}
