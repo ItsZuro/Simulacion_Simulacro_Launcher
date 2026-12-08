@@ -3,14 +3,16 @@ const path=require('node:path')
 const fs=require('node:fs/promises')
 const {pathToFileURL}=require('node:url')
 const {createLibrary}=require('./library.cjs')
+const {gameEnvironment}=require('./game-session.cjs')
 
 const API='https://cebe-simulador-backend.onrender.com/api/v1'
 const PAGE=path.join(__dirname,'..','dist','index.html')
 const PAGE_URL=pathToFileURL(PAGE).href
-let win,library,auth=null,authEpoch=0
+let win,library,auth=null,authEpoch=0,restoreAfterGame=false
 const profile=()=>{if(!auth||Date.now()>=auth.expires){auth=null;throw new Error('Inicia sesión nuevamente')}return auth}
 async function api(route,{method='GET',body,token}={}){
-  const response=await fetch(API+route,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(90000),cache:'no-store'})
+  let response
+  try{response=await fetch(API+route,{method,headers:{...(token?{Authorization:'Bearer '+token}:{}),...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined,redirect:'error',signal:AbortSignal.timeout(90000),cache:'no-store'})}catch(err){if(err?.name==='TimeoutError'||err?.name==='AbortError')throw new Error('Render no respondió a tiempo. Si el servidor estaba inactivo, vuelve a intentar.');throw new Error('No se pudo conectar con Render. Comprueba la conexión a internet.')}
   if(!response.ok){
     const data=await response.json().catch(()=>({}))
     if(response.status===401&&token&&auth?.token===token)auth=null
@@ -28,13 +30,14 @@ function handle(channel,fn){
     try{return {ok:true,data:await fn(...args)}}catch(err){return {ok:false,error:err instanceof Error?err.message:'Operación fallida'}}
   })
 }
-function report(data){if(win&&!win.isDestroyed())win.webContents.send('library:progress',data)}
+function report(data){if(win&&!win.isDestroyed()){win.webContents.send('library:progress',data);if(data.phase==='idle'&&restoreAfterGame){restoreAfterGame=false;if(win.isMinimized())win.restore()}}}
 function createWindow(){
   win=new BrowserWindow({width:1260,height:820,minWidth:900,minHeight:620,frame:false,backgroundColor:'#0d151e',show:false,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:!app.isPackaged}})
   win.webContents.setWindowOpenHandler(()=>({action:'deny'}))
   win.webContents.on('will-navigate',(event,url)=>{if(url!==PAGE_URL)event.preventDefault()})
   win.webContents.on('will-attach-webview',e=>e.preventDefault())
   win.once('ready-to-show',()=>win.show())
+  win.on('close',e=>{if(library?.busy){e.preventDefault();report({phase:'idle',mode:'pc',done:0,total:0})}})
   win.on('closed',()=>{win=null})
   void win.loadFile(PAGE)
 }
@@ -67,7 +70,16 @@ else{
   handle('library:refresh',()=>{profile();return library.refresh()})
   handle('library:install',async mode=>{profile();const confirm=await dialog.showMessageBox(win,{type:'question',buttons:['Cancelar','Instalar / actualizar'],defaultId:0,cancelId:0,message:'¿Descargar e instalar el paquete oficial de CEBE?',detail:'Se verificará el tamaño y SHA-256 antes de extraerlo.'});if(confirm.response!==1)return library.state();profile();return library.install(mode)})
   handle('library:cancel',()=>{library.cancel();return null})
-  handle('library:play',mode=>{profile();return library.play(mode)})
+  handle('library:play',async mode=>{
+    const current=profile()
+    const result=await library.play(mode,async()=>{
+      const grant=await api('/auth/game-token',{method:'POST',token:current.token})
+      if(profile()!==current)throw new Error('La cuenta cambió antes de iniciar el juego')
+      return gameEnvironment(process.env,grant,current.account)
+    })
+    if(result.running===mode&&win&&!win.isDestroyed()){restoreAfterGame=true;win.minimize()}
+    return result
+  })
   handle('library:remove',async mode=>{profile();const answer=await dialog.showMessageBox(win,{type:'warning',buttons:['Cancelar','Desinstalar'],defaultId:0,cancelId:0,message:'¿Eliminar esta instalación administrada por el launcher?'});if(answer.response===1){profile();return library.remove(mode)}return library.state()})
   handle('library:folder',async()=>{profile();await fs.mkdir(root,{recursive:true});const result=await shell.openPath(root);if(result)throw new Error(result);return null})
   handle('library:local',async()=>{profile();if(app.isPackaged)throw new Error('Solo para desarrollo');const picked=await dialog.showOpenDialog(win,{title:'Selecciona un ejecutable Unity local de confianza',properties:['openFile'],filters:[{name:'Aplicación Windows',extensions:['exe']}]});if(!picked.canceled)return library.local(picked.filePaths[0]);return library.state()})
