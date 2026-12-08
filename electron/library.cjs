@@ -56,10 +56,8 @@ async function extract(zip,target,signal,report){
   const seen=new Set()
   try{
     await new Promise((resolve,reject)=>{
-      const abort=()=>reject(new Error('Instalación cancelada'))
-      signal.addEventListener('abort',abort,{once:true})
-      const finish=fn=>value=>{signal.removeEventListener('abort',abort);fn(value)}
-      const fail=finish(reject),end=finish(resolve)
+      // Let a running pipeline settle before deleting staging files.
+      const fail=reject,end=()=>signal.aborted?reject(new Error('Instalación cancelada')):resolve()
       archive.on('error',fail);archive.on('end',end)
       archive.on('entry',entry=>{
         void (async()=>{
@@ -84,7 +82,7 @@ async function extract(zip,target,signal,report){
           archive.readEntry()
         })().catch(fail)
       })
-      if(signal.aborted)abort();else archive.readEntry()
+      if(signal.aborted)reject(new Error('Instalación cancelada'));else archive.readEntry()
     })
   }finally{archive.close()}
 }
@@ -120,6 +118,8 @@ function createLibrary(root,report,devMode=false){
         if(!await exists(target))await fs.rename(backup,target)
         else await fs.rm(backup,{recursive:true,force:true})
       }
+      const current=await installed(mode)
+      if(current&&versionCompare(release.version,current.version)<0)throw new Error('El catálogo contiene una versión anterior a la instalada')
       const progress=data=>report({mode,...data})
       await download(release,zip,controller.signal,progress)
       progress({phase:'extract',done:0,total:1})
