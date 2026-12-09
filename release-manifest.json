@@ -10,10 +10,10 @@
   },
   "vr": {
     "authProtocol": 1,
-    "version": "1.0.0",
-    "url": "https://github.com/ItsZuro/Simulacion_Simulacro_Launcher/releases/download/vr-v1.0.0/CEBE-VR-v1.0.0.zip",
-    "bytes": 317579796,
-    "sha256": "d79d38a7e7baae01076ce003d9baa8282d2d40869d34be587eaa8510905a494c",
+    "version": "1.0.1",
+    "url": "https://github.com/ItsZuro/Simulacion_Simulacro_Launcher/releases/download/vr-v1.0.1/CEBE-VR-v1.0.1.zip",
+    "bytes": 497139467,
+    "sha256": "5e4d88aced69c6a335ddbafb622a4c5d1061c1bfeb78df0fa228f3ccf67696f0",
     "executable": "Simulador_Evacuacion.exe"
   }
 }
