@@ -2,10 +2,10 @@
   "schema": 1,
   "pc": {
     "authProtocol": 1,
-    "version": "1.0.0",
-    "url": "https://github.com/ItsZuro/Simulacion_Simulacro_Launcher/releases/download/pc-v1.0.0/CEBE-PC-v1.0.0.zip",
-    "bytes": 341038429,
-    "sha256": "fea04f4882092b7cdc834d8f9a16bdc7ba65997c76a0e6ce4a387616d3e068a3",
+    "version": "1.0.1",
+    "url": "https://github.com/ItsZuro/Simulacion_Simulacro_Launcher/releases/download/pc-v1.0.1/CEBE-PC-v1.0.1.zip",
+    "bytes": 521002703,
+    "sha256": "4f4591b8195074d7c8007ae0472c2e882aef9b1ac90c0697eea4cb81aec9ff3f",
     "executable": "Simulador_Evacuacion.exe"
   },
   "vr": {
