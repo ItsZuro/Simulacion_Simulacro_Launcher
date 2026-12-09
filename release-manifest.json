@@ -8,5 +8,12 @@
     "sha256": "fea04f4882092b7cdc834d8f9a16bdc7ba65997c76a0e6ce4a387616d3e068a3",
     "executable": "Simulador_Evacuacion.exe"
   },
-  "vr": null
+  "vr": {
+    "authProtocol": 1,
+    "version": "1.0.0",
+    "url": "https://github.com/ItsZuro/Simulacion_Simulacro_Launcher/releases/download/vr-v1.0.0/CEBE-VR-v1.0.0.zip",
+    "bytes": 317579796,
+    "sha256": "d79d38a7e7baae01076ce003d9baa8282d2d40869d34be587eaa8510905a494c",
+    "executable": "Simulador_Evacuacion.exe"
+  }
 }
